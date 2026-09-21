@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi-Bench — Cluster Benchmark &amp; Load Suite</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #131b31;
+      --border: #243154;
+      --text: #e6ecff;
+      --muted: #8fa3cc;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; letter-spacing: 0.02em; }
+    .nav-links a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 1rem;
+      font-size: 0.9rem;
+    }
+    .nav-links a:hover { text-decoration: underline; }
+    main { max-width: 1160px; margin: 1.5rem auto; padding: 0 1.25rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card, .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .stat-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .stat-value { font-size: 1.25rem; font-weight: 600; margin-top: 0.25rem; }
+    .panel { margin-bottom: 1.5rem; }
+    .panel h2 { margin: 0 0 1rem; font-size: 1.05rem; }
+    form.controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      align-items: flex-end;
+    }
+    label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); }
+    select, input {
+      background: #0d1426;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.9rem;
+    }
+    button {
+      background: var(--accent);
+      color: #071224;
+      border: none;
+      border-radius: 6px;
+      padding: 0.55rem 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: var(--accent);
+    }
+    .status-msg { margin-left: 0.75rem; font-size: 0.88rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Pi-Bench <span style="color:var(--muted);font-weight:400;">Cluster Benchmark &amp; Load Suite</span></h1>
+    <div class="nav-links">
+      <a href="/metrics" target="_blank">/metrics</a>
+      <a href="/debug/pprof/" target="_blank">/debug/pprof/</a>
+      <a href="/api/info" target="_blank">/api/info</a>
+      <a href="/healthz" target="_blank">/healthz</a>
+    </div>
+  </header>
+  <main>
+    <section class="grid" id="node-stats">
+      <div class="stat-card"><div class="stat-label">Node</div><div class="stat-value" id="s-node">-</div></div>
+      <div class="stat-card"><div class="stat-label">Platform</div><div class="stat-value" id="s-platform">-</div></div>
+      <div class="stat-card"><div class="stat-label">CPUs</div><div class="stat-value" id="s-cpu">-</div></div>
+      <div class="stat-card"><div class="stat-label">Goroutines</div><div class="stat-value" id="s-goroutines">-</div></div>
+      <div class="stat-card"><div class="stat-label">Heap Alloc</div><div class="stat-value" id="s-heap">-</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Run Benchmark</h2>
+      <form class="controls" id="bench-form">
+        <label>Suite
+          <select id="suite" name="suite">
+            <option value="cpu">CPU (Primes + SHA-256)</option>
+            <option value="memory">Memory (Bandwidth)</option>
+            <option value="disk">Disk I/O (Write/Sync/Read)</option>
+            <option value="http">HTTP Load</option>
+          </select>
+        </label>
+        <label>Workers
+          <input id="workers" name="workers" type="number" min="1" max="128" value="4" style="width:85px;" />
+        </label>
+        <label>Duration (sec)
+          <input id="duration" name="duration" type="number" min="1" max="60" value="2" style="width:95px;" />
+        </label>
+        <label id="target-wrap">Target URL (HTTP)
+          <input id="target_url" name="target_url" type="text" placeholder="http://localhost:8080/api/echo" style="width:240px;" />
+        </label>
+        <button type="submit" id="run-btn">Run Benchmark</button>
+        <span class="status-msg" id="status-msg"></span>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Recent Benchmark Runs</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Suite</th>
+            <th>Node</th>
+            <th>Workers</th>
+            <th>Ops/sec</th>
+            <th>MB/sec</th>
+            <th>p50 (ms)</th>
+            <th>p95 (ms)</th>
+            <th>p99 (ms)</th>
+            <th>Errors</th>
+          </tr>
+        </thead>
+        <tbody id="runs-body">
+          <tr><td colspan="9" style="color:var(--muted);">No runs recorded yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    async function refreshInfo() {
+      try {
+        const res = await fetch('/api/info');
+        const d = await res.json();
+        document.getElementById('s-node').textContent = d.node_name;
+        document.getElementById('s-platform').textContent = d.os + '/' + d.arch;
+        document.getElementById('s-cpu').textContent = d.num_cpu;
+        document.getElementById('s-goroutines').textContent = d.goroutines;
+        document.getElementById('s-heap').textContent = d.heap_alloc_mb.toFixed(1) + ' MB';
+      } catch (e) {}
+    }
+
+    async function refreshRuns() {
+      try {
+        const res = await fetch('/api/runs');
+        const runs = await res.json();
+        const tbody = document.getElementById('runs-body');
+        if (!runs || runs.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">No runs recorded yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = runs.map(r => `
+          <tr>
+            <td><span class="badge">${r.suite}</span></td>
+            <td>${r.node_name}</td>
+            <td>${r.workers}</td>
+            <td>${r.ops_per_sec.toFixed(1)}</td>
+            <td>${r.mb_per_sec ? r.mb_per_sec.toFixed(1) : '-'}</td>
+            <td>${r.latency.p50_ms.toFixed(3)}</td>
+            <td>${r.latency.p95_ms.toFixed(3)}</td>
+            <td>${r.latency.p99_ms.toFixed(3)}</td>
+            <td>${r.errors}</td>
+          </tr>
+        `).join('');
+      } catch (e) {}
+    }
+
+    document.getElementById('bench-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('run-btn');
+      const msg = document.getElementById('status-msg');
+      btn.disabled = true;
+      msg.textContent = 'Running benchmark...';
+      try {
+        const payload = {
+          suite: document.getElementById('suite').value,
+          workers: Number(document.getElementById('workers').value),
+          duration_sec: Number(document.getElementById('duration').value),
+          target_url: document.getElementById('target_url').value.trim()
+        };
+        const res = await fetch('/api/bench', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const err = await res.text();
+          msg.textContent = 'Error: ' + err;
+        } else {
+          const r = await res.json();
+          msg.textContent = `Completed ${r.suite}: ${r.ops_per_sec.toFixed(1)} ops/s (p99 ${r.latency.p99_ms.toFixed(3)} ms)`;
+          await refreshRuns();
+          await refreshInfo();
+        }
+      } catch (err) {
+        msg.textContent = 'Request failed: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    refreshInfo();
+    refreshRuns();
+    setInterval(refreshInfo, 5000);
+  </script>
+</body>
+</html>
